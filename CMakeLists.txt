@@ -103,7 +103,11 @@ target_compile_options(${MOD_LIBRARY_NAME} PRIVATE
 
 target_link_options(${MOD_LIBRARY_NAME} PRIVATE
     -Wl,-z,max-page-size=16384
-    -Wl,-soname,lib${MOD_LIBRARY_NAME}.so)
+    -Wl,-soname,lib${MOD_LIBRARY_NAME}.so
+    # 官方 Android toolchain 的 Release 默认带 -g，会把十几 MB 调试信息打进
+    # .so；自定义 host toolchain 不会。Release 统一 strip，避免不同构建环境
+    # 产物体积差异过大。动态符号（PLGetModRegistration）不受影响。
+    $<$<CONFIG:Release>:-Wl,-s>)
 
 if(ANDROID)
     find_library(LOG_LIB log REQUIRED)
