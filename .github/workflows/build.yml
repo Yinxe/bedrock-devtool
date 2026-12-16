@@ -36,8 +36,6 @@ jobs:
     # tag 构建要创建 GitHub Release，需要写 contents 权限。
     permissions:
       contents: write
-    env:
-      ANDROID_NDK_HOME: ${{ runner.temp }}/android-ndk-r28c
     steps:
       - uses: actions/checkout@v4
 
@@ -57,7 +55,10 @@ jobs:
           rm -f "$RUNNER_TEMP/ndk.zip"
 
       - name: Verify NDK
-        run: test -f "$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
+        run: |
+          export ANDROID_NDK_HOME="$RUNNER_TEMP/android-ndk-r28c"
+          test -f "$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
 
       - name: Install ninja
         run: |
