@@ -1,0 +1,127 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check (format + selftests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang-18 and clang-format-18
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 clang-format-18
+
+      - name: Run checks
+        run: ./scripts/check.sh
+
+  build:
+    name: Build .levipack
+    needs: check
+    runs-on: ubuntu-latest
+    # tag 构建要创建 GitHub Release，需要写 contents 权限。
+    permissions:
+      contents: write
+    env:
+      ANDROID_NDK_HOME: ${{ runner.temp }}/android-ndk-r28c
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Android NDK r28c
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/android-ndk-r28c
+          key: android-ndk-r28c-linux-x86_64
+
+      - name: Download Android NDK r28c
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ndk.zip" \
+            https://dl.google.com/android/repository/android-ndk-r28c-linux.zip
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          rm -f "$RUNNER_TEMP/ndk.zip"
+
+      - name: Verify NDK
+        run: test -f "$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
+
+      - name: Install ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Build
+        run: ./scripts/build.sh --clean
+
+      - name: Verify package
+        run: |
+          set -euo pipefail
+          PACKAGE=$(ls -1t build/arm64-v8a/*.levipack | head -1)
+          echo "PACKAGE=$PACKAGE" >> "$GITHUB_ENV"
+          python3 - "$PACKAGE" <<'PY'
+          import sys, zipfile
+          package = sys.argv[1]
+          with zipfile.ZipFile(package) as archive:
+              names = archive.namelist()
+              roots = {name.split("/", 1)[0] for name in names if name}
+              so_entries = [name for name in names if name.endswith(".so")]
+              assert len(roots) == 1, f"顶层目录不唯一: {sorted(roots)}"
+              assert len(so_entries) == 1, f"包内应恰好一个 .so: {so_entries}"
+              assert any(name.endswith("/manifest.json") for name in names), "缺少 manifest.json"
+              assert any(name.endswith("/config/config.json") for name in names), "缺少 config.json"
+              for info in archive.infolist():
+                  assert not (info.flag_bits & 0x08), f"data descriptor: {info.filename}"
+          print(f"OK: {package}")
+          PY
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bedrock-devtool-${{ github.sha }}
+          path: ${{ env.PACKAGE }}
+          if-no-files-found: error
+
+      - name: Release (tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.PACKAGE }}
+          generate_release_notes: true
+
+      # main 上的每次推送都更新一个滚动 Release（tag = latest）。
+      # 资产用固定文件名覆盖，避免每次构建标识不同导致旧资产堆积。
+      - name: Prepare rolling asset
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          mkdir -p dist-release
+          cp "$PACKAGE" dist-release/bedrock-devtool-arm64-v8a.levipack
+          echo "ROLLING_ASSET=dist-release/bedrock-devtool-arm64-v8a.levipack" >> "$GITHUB_ENV"
+
+      - name: Release (rolling latest)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest build
+          body: |
+            由 `${{ github.sha }}` 自动构建。
+
+            构建标识见产物文件名与 `/health` 的 `build` 字段。
+          files: ${{ env.ROLLING_ASSET }}
+          overwrite_files: true
+          make_latest: true

@@ -1,0 +1,8 @@
+{
+  "type": "preload-native",
+  "name": "Bedrock DevTool",
+  "author": "Yinx",
+  "version": "0.1.0",
+  "entry": "libbedrock_devtool.so",
+  "minecraft_versions": ["1.26.52.*"]
+}

@@ -1,0 +1,14 @@
+{
+  "listenAddress": "0.0.0.0",
+  "listenPort": "19133",
+  "token": "",
+  "commandTimeoutMs": "400",
+  "batchGraceMs": "60",
+  "fallbackGraceMs": "120",
+  "maxBodyBytes": "1048576",
+  "readTimeoutMs": "3000",
+  "maxConnections": "64",
+  "dedupeWindowMs": "200",
+  "fallbackReadCount": "8",
+  "realtimeGameLog": true
+}

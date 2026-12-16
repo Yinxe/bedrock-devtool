@@ -1,0 +1,50 @@
+# clang-tidy 配置。
+#
+# 只开「真会出问题」的检查，不开风格类检查（风格交给 clang-format）。
+# 这个模组是进程内 hook 游戏的原生库，几条关键约束在下面单独说明。
+# 只分析本项目代码。第三方依赖（fmt / nlohmann_json / preloader SDK）
+# 不归我们管，它们的警告会淹没真正的问题。
+HeaderFilterRegex: "^(src|include)/"
+
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  cppcoreguidelines-owning-memory,
+  cppcoreguidelines-no-malloc,
+  misc-*,
+  performance-*,
+  readability-avoid-return-with-void-value,
+  readability-duplicate-include,
+  readability-redundant-smartptr-get,
+  readability-uniqueptr-delete-release,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -misc-non-private-member-variables-in-classes,
+  -misc-no-recursion,
+  -performance-inefficient-string-concatenation,
+  -performance-enum-size,
+  -misc-const-correctness,
+  # 这个模组靠内存 hook 工作：游戏函数地址是运行时解析出来的整数，
+  # 必须转成指针调用。这是设计本身，不是可以改掉的写法。
+  -performance-no-int-to-ptr,
+  # 日志与消息落盘用 C 的 FILE*（要在 hook 路径上尽量少分配），
+  # 不引入 gsl::owner 的所有权标注。
+  -cppcoreguidelines-owning-memory,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+
+WarningsAsErrors: "bugprone-use-after-move,clang-analyzer-core.*,clang-analyzer-cplusplus.*"
+
+FormatStyle: file
+
+CheckOptions:
+  # 游戏主线程绝不能被阻塞：显式禁止在 hook 路径上出现 sleep。
+  # （这条是提醒，真正约束靠代码审查）
+  - key: readability-identifier-naming.ClassCase
+    value: CamelCase
+  - key: readability-identifier-naming.FunctionCase
+    value: camelBack
+  - key: readability-identifier-naming.VariableCase
+    value: camelBack
+  - key: readability-identifier-naming.GlobalConstantCase
+    value: camelBack

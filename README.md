@@ -1,0 +1,426 @@
+# Bedrock DevTool
+
+LeviLauncher 原生 mod（`.levipack`）。让游戏外部的程序通过 HTTP 以玩家身份执行 Minecraft 命令，并取回执行结果。
+
+**没有任何游戏内界面**：配置改 `config/config.json`，调用走 HTTP。
+
+## 这是什么
+
+启动器只加载 `manifest.json` 中 `type` 为 `preload-native` 的 mod。这个 mod 编译成 Android 原生库（`.so`），与游戏运行在同一个进程里，因此能直接访问游戏内部对象，并拥有完整的 POSIX 能力（可以开 TCP 端口）。
+
+`.levipack` 只是打包格式（zip），与行为包的 `.mcaddon` 是两条互不相干的产物线。
+
+## 构建
+
+需要 Android NDK、CMake、Ninja 与 Python 3。依赖（preloader 头文件、fmt、nlohmann json）已随仓库放在 `third_party/`，构建不联网、也不依赖外部仓库。
+
+第三方来源：`third_party/fmt` 与 `third_party/nlohmann` 分别来自 fmt 11.2.0、nlohmann/json 3.11.3（均为 MIT）；`third_party/preloader-sdk` 来自 [LiteLDev/preloader-android](https://github.com/LiteLDev/preloader-android) 的 `include/pl`。
+
+```bash
+export ANDROID_NDK_HOME=/path/to/android-ndk-r28c
+./scripts/build.sh --clean
+```
+
+产物：`build/arm64-v8a/bedrock_devtool-0.1.0+<构建标识>-arm64-v8a.levipack`
+（每次构建自动生成唯一标识，写入二进制、manifest 版本、产物文件名与 `/health` 的 `build` 字段。）
+
+### GitHub Actions 自动构建
+
+推送代码或开 PR 时，`.github/workflows/build.yml` 会自动：
+
+1. 运行 `./scripts/check.sh`（格式检查 + 纯逻辑自检）
+2. 下载 Android NDK r28c 并构建 `.levipack`
+3. 校验包结构（单一顶层目录、恰好一个 `.so`、无 data descriptor）
+4. 上传产物到该次运行的 Artifacts
+
+发布规则：
+
+- 推送到 `main`：自动更新一个滚动 Release（tag `latest`），资产始终是最新构建
+- 推送 `v*` tag（如 `git tag v0.1.0 && git push origin v0.1.0`）：创建对应版本的 Release 并附加 `.levipack`
+
+在 GitHub 的 Releases 页面直接下载 `.levipack` 即可安装。
+
+## 安装
+
+1. 把 `.levipack` 复制到手机
+2. LeviLauncher → 启动页 → Mods 卡片 → Manage → Add Mod → 选择该文件
+3. 确认 mod 出现在列表中且开关已启用
+4. 启动游戏，进入一个存档
+5. 用 `/health` 确认 `playerReady` 为 `true`
+
+**注意**：游戏运行期间不要往 `/sdcard/Download/DSH-Go/` 写文件，会触发启动器导入页并关掉游戏。
+
+## 配置
+
+配置在 `config/config.json`，默认值如下：
+
+```json
+{
+  "listenAddress": "0.0.0.0",
+  "listenPort": "19133",
+  "token": "",
+  "commandTimeoutMs": "400",
+  "batchGraceMs": "60",
+  "fallbackGraceMs": "120",
+  "maxBodyBytes": "1048576",
+  "readTimeoutMs": "3000",
+  "maxConnections": "64",
+  "dedupeWindowMs": "200",
+  "fallbackReadCount": "8",
+  "realtimeGameLog": true
+}
+```
+
+| 字段                | 默认      | 说明                                                                     |
+| ------------------- | --------- | ------------------------------------------------------------------------ |
+| `listenAddress`     | `0.0.0.0` | 默认局域网可访问；改 `127.0.0.1` 则仅本机                                |
+| `listenPort`        | `19133`   | 监听端口                                                                 |
+| `token`             | 空        | **留空表示不需要鉴权**；填了则请求必须带 `Authorization: Bearer <token>` |
+| `commandTimeoutMs`  | `400`     | 等待单条命令结果的时间窗（`/command`）                                   |
+| `batchGraceMs`      | `60`      | 批量执行时等待单条反馈的时间窗，只影响 `/commands`                        |
+| `fallbackGraceMs`   | `120`     | 兜底补读的等待上限，取 `max(fallbackGraceMs, 当次等待窗)`                 |
+| `maxBodyBytes`      | `1048576` | 请求体大小上限（字节，默认 1 MiB），够装数万条短命令                     |
+| `readTimeoutMs`     | `3000`    | 单连接读取请求的超时（毫秒）                                             |
+| `maxConnections`    | `64`      | 并发连接上限，超过立即返回 503                                           |
+| `dedupeWindowMs`    | `200`     | 两个捕获点同一消息的去重窗口（毫秒）                                     |
+| `fallbackReadCount` | `8`       | 兜底补读时从游戏消息列表读取的条数                                       |
+| `realtimeGameLog`   | `true`    | 是否把游戏内容日志逐条写入实时日志文件                                   |
+
+数字项三种写法都接受：`60`、`60.0`、`"60"`。改配置后需重启游戏生效（本模组没有运行时配置界面）。
+新增键缺失时按默认值运行，不会回写你的配置文件。
+
+## 使用
+
+### 执行命令
+
+```bash
+# 默认无需 token
+curl -s -X POST http://127.0.0.1:19133/command \
+  -d '{"command":"give @s diamond 64"}'
+
+# 局域网访问（换成手机实际 IP）
+curl -s -X POST http://192.168.1.x:19133/command \
+  -d '{"command":"time set day"}'
+```
+
+返回：
+
+```json
+{
+  "ok": true,
+  "dispatched": true,
+  "command": "give @s diamond 64",
+  "feedback": "给予 凯 钻石 * 64 效果"
+}
+```
+
+| 字段         | 说明                                                        |
+| ------------ | ----------------------------------------------------------- |
+| `ok`                | 命令可确认成功（`verdict` 为 `success`）                     |
+| `dispatched`        | 命令是否已交给游戏执行；`ok` 为假而它为真，说明是游戏侧报错 |
+| `command`           | 回显下发的命令                                               |
+| `feedback`          | 游戏产生的反馈原文；未捕获时为空字符串                       |
+| `feedbackCaptured`  | 是否真的抓到了反馈文本                                       |
+| `verdict`           | `success` / `failure` / `unconfirmed`（无法确认不算成功）    |
+| `error`             | 仅 `dispatched` 为假时出现，说明为什么没发出去               |
+
+响应里**没有 `build`**：版本标识只在 `/health` 返回，用它确认跑的是哪一版。
+
+`@s` 指向当前玩家，所以 `give @s` / `tp @s` 这类命令作用在玩家自己身上。
+
+多条命令不要串成一条，用下面的批量端点。
+
+### 批量执行（流式）
+
+一次请求执行任意多条命令，**每执行完一条立刻回传一行**，不必等整批跑完。
+
+```bash
+# -N 关掉 curl 的输出缓冲，不加会看不到流式效果
+curl -sN -X POST http://127.0.0.1:19133/commands \
+  -d '{"commands":["time set day","bad cmd"]}'
+```
+
+响应是 `Transfer-Encoding: chunked` 的 NDJSON，每行一个独立 JSON 对象：
+
+```json
+{"type":"item","index":0,"command":"time set day",
+ "ok":true,"dispatched":true,"feedback":""}
+{"type":"item","index":1,"command":"bad cmd",
+ "ok":false,"dispatched":true,"feedback":"§c语法错误..."}
+{"type":"summary","total":2,"requested":2,"succeeded":1,"elapsedMs":312}
+```
+
+上面每行在真实响应里都是完整的一行（示例为便于手机阅读折了行），逐行解析即可。
+`item` 行另含 `feedbackCaptured`、`verdict`，`summary` 另含 `uncaptured`（未捕获反馈的条数）。
+
+| 行类型    | 关键字段                            | 含义                                   |
+| --------- | ----------------------------------- | -------------------------------------- |
+| `item`    | `index` `command` `ok` `dispatched` | 一条命令的结果                         |
+| `summary` | `total` `succeeded` `elapsedMs`     | 汇总，正常结束时的最后一行             |
+| `aborted` | `reason` `executed`                 | 执行被中止（见下），随后仍推 `summary` |
+
+`item` 行带 `feedback`（游戏反馈原文）；`dispatched` 为假时该字段换成 `error`。
+`summary` 里 `total` 是实际执行的条数，另有 `requested` 表示请求里一共给了多少条。
+
+要点：
+
+- **不设条数上限**：只受请求体上限 `maxBodyBytes`（默认 1 MiB）约束，
+  全部条目都会执行，不截断、不因条数拒绝
+- **反馈窗口 60ms**：批量用 `batchGraceMs`（默认 60ms），单条 `/command` 仍是
+  `commandTimeoutMs`（默认 400ms）。不产生反馈的命令（如 `time set day`）
+  每条只等 60ms，1000 条约 1 分钟；有反馈的命令反馈一到就返回
+- **断开即停**：客户端中途断开后立即停止执行剩余命令，已执行的不回滚
+- **串行执行**：与单条共用同一条执行通道，后到的请求排队；不要同时发多个大批量
+- **主线程停摆会中止**：游戏暂停、加载中或钩子失效导致命令泵不工作时，
+  推一行 `{"type":"aborted","reason":"...","executed":N}` 再推 `summary` 结束，
+  不会干等 N 条 × 3 秒
+- **被缓冲也不丢数据**：即使客户端等连接关闭才返回，拿到的仍是完整 NDJSON，
+  逐行解析即可
+
+### 存活探测
+
+```bash
+curl -s http://127.0.0.1:19133/health
+```
+
+```json
+{ "ok": true, "build": "1204-152654", "running": true, "clientReady": true, "playerReady": true }
+```
+
+`playerReady` 为 `false` 表示还没进入世界，此时发命令不会生效。
+
+## 实时游戏日志
+
+游戏原生的内容日志（`ContentLog*.txt`）**在运行期间完全不落盘**，退出时才一次性刷写。这个模组钩住游戏的内容日志入口，把每一条日志即时写进独立文件，因此**不用退出游戏就能读日志**。
+
+### 位置
+
+与游戏原生日志同目录：
+
+```
+/sdcard/Android/media/org.levimc.launcher/minecraft/_shared/external/games/com.mojang/logs/
+```
+
+### 文件名
+
+```
+RealtimeGameLog-<日期>_<时间>-<构建标识>.txt
+```
+
+例：`RealtimeGameLog-2026-12-04_21-03-12-1204-202145.txt`
+
+每次启动游戏生成一份新文件，**保留最近 5 份**，超出时自动删除最旧的。清理只匹配 `RealtimeGameLog-*.txt`，不会碰游戏原生日志与本模组的其他日志。
+
+### 行格式
+
+与游戏原生内容日志一致，可用同一套规则解析：
+
+```
+21:03:12[Scripting][inform]-Plugin Discovered [假人框架] PackId [...]
+21:03:15[Dimensions][warning]-fakeplayertest |  -> format_version: ...
+```
+
+### 比原生日志更全
+
+游戏在写文件**之前**会按自己的级别阈值过滤掉一部分日志。钩子装在过滤之前，所以被游戏丢弃的日志这里仍有。
+
+### 降级
+
+日志入口定位失败或钩子安装失败时，**不会创建文件**（避免留下看起来正常但始终为空的文件），失败原因写进 `bedrock-devtool.log`，游戏照常运行。
+
+级别名/区域名解码函数定位失败时会降级为数字形式（如 `[area12][level1]`），文件头会注明降级状态。
+
+### 开关
+
+配置项 `realtimeGameLog`，默认 `true`。设为 `false` 后模组行为与未实现该功能时一致，不产生实时日志。
+
+## 安全提示
+
+默认监听 `0.0.0.0` 且无令牌，意味着**同网段任何设备都能执行游戏命令**。
+
+- 只在本机使用：把 `config/config.json` 的 `listenAddress` 改成 `127.0.0.1`
+- 需要局域网访问：至少设置一个 `token`
+- 所有端点都会校验 `Origin` 头防 DNS rebinding，非本机来源返回 403
+
+## 故障排查
+
+| 现象                          | 排查                                                                        |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| 端口连不上                    | 游戏是否在运行；`/health` 是否有响应；日志里是否有 `HTTP 服务已监听`        |
+| 401 未授权                    | 配置里填了 `token`，但请求没带或带错；留空则不需要鉴权                      |
+| `playerReady: false`          | 还没进入世界，先在游戏里进一个存档                                          |
+| `feedback` 为空且 `verdict` 为 `success` | 该命令本身不产生聊天提示，属正常                                |
+| `verdict` 为 `unconfirmed`    | 命令发出去了但反馈没抓到，**不要当成功**；查 `/health` 的 `capture` 统计      |
+| 看不到流式效果                | `curl` 少加了 `-N`，输出被缓冲到连接关闭才显示                              |
+| 400 提示改用 `/commands`      | 把 `commands` 数组发给了 `/command`，单条端点只认 `command`                 |
+| 413 请求体过大                | 超过 `maxBodyBytes`（默认 1 MiB），分批发送或调大该值                       |
+| 批量中途出现 `aborted`        | 主线程命令泵没在跑（游戏暂停/加载中/钩子失效），恢复后重发                  |
+| 游戏崩溃                      | 查看 mod 日志末尾；确认没有在游戏运行时往 `/sdcard/Download/DSH-Go/` 写文件 |
+| 命令没生效                    | 检查是否为目标选择器写错（`@s` 指玩家自己）；权限类命令需作弊开启           |
+
+## 日志
+
+mod 自身日志，proot 内可直接读：
+
+```
+/sdcard/Android/media/org.levimc.launcher/bedrock-devtool.log
+```
+
+启动器日志是 logcat-only（TAG `MinecraftLaunchTrace`），proot 内读不到。
+
+## 接口说明
+
+### 端点一览
+
+| 方法 | 路径         | 作用                       | 响应           |
+| ---- | ------------ | -------------------------- | -------------- |
+| GET  | `/health`    | 服务与游戏状态，无需 token | JSON           |
+| GET  | `/endpoints` | 本清单（服务自描述）       | JSON           |
+| GET  | `/messages`  | 按序号游标拉消息           | JSON           |
+| POST | `/command`   | 执行单条命令               | JSON           |
+| POST | `/commands`  | 流式批量执行               | chunked NDJSON |
+
+其余路径返回 404，响应体里同样带这份清单。
+
+### `GET /endpoints`
+
+不用翻文档就能知道有哪些接口：
+
+```bash
+curl -s http://127.0.0.1:19133/endpoints
+```
+
+```json
+{
+  "ok": true,
+  "service": "bedrock-devtool",
+  "build": "1206-145100",
+  "endpoints": [
+    {
+      "path": "/health",
+      "method": "GET",
+      "summary": "服务与游戏就绪状态，含构建标识",
+      "response": "json",
+      "auth": false
+    },
+    {
+      "path": "/commands",
+      "method": "POST",
+      "summary": "批量执行命令，逐条流式推送结果，无条数上限",
+      "response": "ndjson-stream",
+      "auth": true,
+      "body": { "commands": "字符串数组" },
+      "lineTypes": ["item", "aborted", "summary"]
+    }
+  ]
+}
+```
+
+每项含 `path`、`method`、`summary`、`response`（`json` 或 `ndjson-stream`）、
+`auth`（是否需要 token），带请求体或查询参数的端点另有 `body` / `query` 字段。
+清单与实际路由一致，改了接口就跟着变。
+
+路径写错时（404）响应体也带 `endpoints` 清单，可直接照抄正确写法：
+
+```json
+{"error":"未知路径","path":"/commnd","endpoints":[...]}
+```
+
+### `GET /health`
+
+返回服务与游戏状态：
+
+```json
+{
+  "ok": true,
+  "service": "bedrock-devtool",
+  "build": "1204-190333",
+  "running": true,
+  "clientReady": true,
+  "playerReady": true,
+  "scriptBusy": false,
+  "latestMessageSeq": 131,
+  "messageBufferSize": 5000,
+  "commandTimeoutMs": 400
+}
+```
+
+`build` 是构建标识，**只有这里返回**，用于确认运行的是哪一版。
+
+`scriptBusy` 表示有命令在排队或等反馈。命令执行极快（6–21ms），
+外部采样很难抓到 `true`，不要用它做精确观测。
+
+### `GET /messages?since=<seq>&limit=<n>`
+
+按序号游标拉取游戏消息历史，用于获取多条输出或异步任务的后续结果。
+
+```bash
+curl -s 'http://127.0.0.1:19133/messages?since=0&limit=50'
+```
+
+返回 `messages` 数组（每项含 `seq` / `ts` / `text`）与 `latestSeq`。
+下次请求把 `since` 设为上次的 `latestSeq` 即可增量拉取。
+
+内存保留最近 5000 条，同时异步落盘到 `bedrock-devtool-messages.log`（每次启动清空）。
+
+### `POST /command`
+
+单条命令，一次性 JSON 响应。
+
+请求体：
+
+```json
+{ "command": "字符串，不含前导斜杠" }
+```
+
+服务线程入队后返回等待，游戏主线程取出执行，随后在时间窗内轮询 `GuiData` 消息列表取回反馈。
+
+请求体里带 `commands`（批量）时返回 400 并提示改用 `/commands`。
+
+### `POST /commands`
+
+流式批量，用法与行格式见上文「批量执行（流式）」。
+
+请求体：
+
+```json
+{ "commands": ["time set day", "weather clear"] }
+```
+
+`commands` 必须是字符串数组，不能为空数组，条目不能混入非字符串或空字符串；
+条目数不设上限，只受 `maxBodyBytes` 约束。
+
+响应为 `Content-Type: application/x-ndjson` + `Transfer-Encoding: chunked`：
+先逐条推 `item` 行，最后推一行 `summary` 后关闭连接；主线程停摆时先推 `aborted`
+再推 `summary`。参数校验全部在开流之前完成，非法请求得到的是普通 4xx JSON，
+不会是一个已经开始又中途出错的流。
+
+### 错误响应
+
+| 状态码 | 含义                                                                    |
+| ------ | ----------------------------------------------------------------------- |
+| 400    | `/command`：请求体不是合法 JSON，或缺少 `command` 字段                  |
+| 400    | `/commands`：`commands` 不是数组、为空数组、含非字符串条目或空字符串    |
+| 400    | 把批量发给 `/command`（请求体含 `commands`）：提示改用 `/commands`      |
+| 401    | token 缺失或不匹配                                                      |
+| 403    | 请求带了非本机 `Origin` 头                                              |
+| 404    | 路径不存在，响应体为 `{"error":"未知路径"}`；可用端点见「接口说明」小节 |
+| 405    | 方法不对（`/command`、`/commands` 只接受 POST）                         |
+| 413    | 请求体超过 `maxBodyBytes`，响应里带该上限值                             |
+| 503    | 游戏未就绪：玩家还没进入世界                                            |
+
+## 目录
+
+```
+bedrock-devtool/
+├── CMakeLists.txt      构建配置
+├── manifest.json       mod 清单（启动器据此识别与加载）
+├── config/             默认配置，随包分发
+├── cmake/              交叉编译工具链、stub 库、导出符号脚本、打包脚本
+├── third_party/        随仓库分发的依赖（preloader 头文件、fmt、nlohmann json）
+├── include/            头文件
+├── src/                C++ 源码
+├── scripts/build.sh    构建入口
+├── scripts/check.sh    C++ 格式与自检
+└── README.md           本文档
+```

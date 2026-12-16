@@ -1,0 +1,33 @@
+# C++ 格式化配置。
+#
+# 与项目既有风格对齐：4 空格缩进、行宽 100、LF 行尾。
+# （Biome 管 JS/TS/JSON，这个文件管 C++，两者风格保持一致。）
+BasedOnStyle: LLVM
+Language: Cpp
+
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 100
+LineEnding: LF
+
+# 指针与引用贴类型（const char *x 而不是 const char* x）
+PointerAlignment: Right
+ReferenceAlignment: Pointer
+
+AccessModifierOffset: -4
+AlignAfterOpenBracket: Align
+AlignConsecutiveAssignments: false
+AlignConsecutiveDeclarations: false
+AllowShortBlocksOnASingleLine: Empty
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+BreakBeforeBraces: Attach
+IndentCaseLabels: false
+IndentPPDirectives: None
+NamespaceIndentation: None
+SortIncludes: CaseSensitive
+SpaceAfterCStyleCast: false
+SpaceBeforeParens: ControlStatements
