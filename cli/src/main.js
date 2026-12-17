@@ -27,6 +27,7 @@ import {
   formatMessages,
   formatPaths,
   formatReloadResult,
+  formatScripteventResult,
 } from './output.js'
 
 export const EXIT_OK = 0
@@ -275,6 +276,7 @@ export async function run(argv, io = {}) {
     'commands',
     'batch',
     'reload',
+    'scriptevent',
     'paths',
     'log',
   ])
@@ -423,6 +425,59 @@ export async function run(argv, io = {}) {
       const result = await client.command(reloadCommand)
       if (wantJson) printJson(write, result, pretty)
       else write(formatReloadResult(result))
+      if (!result.dispatched) return EXIT_COMMAND_FAILED
+      if (result.ok || result.verdict === 'unconfirmed') return EXIT_OK
+      return EXIT_COMMAND_FAILED
+    }
+
+    if (command === 'scriptevent') {
+      if (args.length === 0) {
+        throw new UsageError('缺少 scriptevent 事件 id，例如：bd scriptevent fp:test')
+      }
+      const id = cleanCommand(args[0])
+      if (!id || /\s/.test(id)) {
+        throw new UsageError(`scriptevent 事件 id 不合法：${args[0]}`)
+      }
+      const data = args.slice(1).join(' ').trim()
+      const fullCommand = data ? `scriptevent ${id} ${data}` : `scriptevent ${id}`
+      const waitMs =
+        options.wait !== undefined ? parseIntegerOption('wait', options.wait, { min: 0 }) : 0
+      let lastSeq = 0
+      if (waitMs > 0) {
+        try {
+          const health = await client.health()
+          lastSeq = Number.isFinite(health.latestMessageSeq) ? health.latestMessageSeq : 0
+        } catch {
+          lastSeq = 0
+        }
+      }
+      const result = await client.command(fullCommand)
+      if (wantJson) printJson(write, result, pretty)
+      else write(formatScripteventResult(result))
+
+      let received = 0
+      if (waitMs > 0) {
+        const deadline = Date.now() + waitMs
+        while (Date.now() < deadline) {
+          const page = await client.messages({ since: lastSeq, limit: 500 })
+          const items = Array.isArray(page.messages) ? page.messages : []
+          for (const item of items) {
+            if (item.seq <= lastSeq) continue
+            lastSeq = item.seq
+            if (options.grep && !filterLines([item.text], options.grep).length) continue
+            received += 1
+            if (wantJson) write(JSON.stringify({ type: 'message', ...item }) + '\n')
+            else write(`[${item.seq}] ${item.text}\n`)
+          }
+          if (Date.now() >= deadline) break
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+        if (wantJson) {
+          write(JSON.stringify({ type: 'summary', messages: received, latestSeq: lastSeq }) + '\n')
+        } else {
+          write(`等待 ${waitMs}ms，收到 ${received} 条新消息\n`)
+        }
+      }
       if (!result.dispatched) return EXIT_COMMAND_FAILED
       if (result.ok || result.verdict === 'unconfirmed') return EXIT_OK
       return EXIT_COMMAND_FAILED

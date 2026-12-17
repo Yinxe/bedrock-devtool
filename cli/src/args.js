@@ -17,6 +17,7 @@ const VALUE_OPTIONS = new Set([
   'config',
   'lines',
   'grep',
+  'wait',
 ])
 
 const BOOLEAN_OPTIONS = new Set([

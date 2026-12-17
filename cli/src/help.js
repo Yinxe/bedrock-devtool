@@ -14,6 +14,7 @@ export const HELP = `bedrock-devtool CLI — 与游戏内 Bedrock DevTool 模组
   command <命令...>              执行单条命令（别名：run）
   commands [命令...]             流式批量执行命令（别名：batch）
   reload                         在游戏中执行 /reload（重载脚本与函数，不重进世界）
+  scriptevent <id> [data...]     触发 /scriptevent（快捷测试入口，--wait 等待消息）
   paths [key]                    打印游戏数据目录与实时日志路径（key 只输出单个路径）
   log [--lines n] [--grep p]     查看最新实时游戏日志（--follow 持续跟踪）
   help                           显示本帮助
@@ -32,6 +33,7 @@ export const HELP = `bedrock-devtool CLI — 与游戏内 Bedrock DevTool 模组
       --lines <n>                log：显示最后 n 行（默认 50，0 表示全部）
       --grep <pattern>           log：按正则过滤（非法正则退化为子串匹配）
       --follow                   log：持续跟踪新增内容（Ctrl+C 退出）
+      --wait <ms>                scriptevent：触发后等待并打印新消息的毫秒数
       --limit <n>                messages：最多返回条数（1-500）
       --since <seq>              messages：只取序号大于该值的消息
       --config <path>            指定 config.json 路径（默认自动查找）
@@ -63,6 +65,8 @@ export const HELP = `bedrock-devtool CLI — 与游戏内 Bedrock DevTool 模组
   bd command "give @s diamond 64"
   bd reload
   bd reload --all
+  bd scriptevent fp:test
+  bd scriptevent fp:test --wait 1500
   bd paths
   bd paths developmentBehaviorPacks
   bd log --lines 100 --grep Scripting

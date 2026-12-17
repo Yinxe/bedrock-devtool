@@ -94,6 +94,26 @@ export function formatReloadResult(result) {
   return `✗ ${command}\n  反馈：${result.feedback || '（无）'}\n`
 }
 
+/** 格式化 scriptevent 触发结果（成功触发但可能无即时反馈）。 */
+export function formatScripteventResult(result) {
+  const command = result.command ?? 'scriptevent'
+  if (!result.dispatched) {
+    return `✗ ${command}\n  未发出：${result.error ?? '未知错误'}\n`
+  }
+  if (result.ok) {
+    const lines = [`✓ 已触发 ${command}`]
+    if (result.feedback) lines.push(`  反馈：${result.feedback}`)
+    return lines.join('\n') + '\n'
+  }
+  if (result.verdict === 'unconfirmed') {
+    return (
+      `✓ 已触发 ${command}\n` +
+      '  （scriptevent 通常不产生聊天反馈；测试输出请看 bd log，或加 --wait 等待消息）\n'
+    )
+  }
+  return `✗ ${command}\n  反馈：${result.feedback || '（无）'}\n`
+}
+
 /** 格式化批量流中的一行 item。 */
 export function formatBatchItem(item) {
   let status

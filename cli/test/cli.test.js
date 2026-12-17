@@ -464,3 +464,73 @@ test('paths and log: realtime log discovery, filtering and tail', async () => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('scriptevent: sends /scriptevent, supports data and --wait messages', async () => {
+  const seen = []
+  let seq = 10
+  const mock = await startMock((req) => {
+    if (req.url === '/health') {
+      return { body: { ok: true, running: true, clientReady: true, playerReady: true, latestMessageSeq: seq } }
+    }
+    if (req.url.startsWith('/messages')) {
+      const url = new URL(req.url, 'http://x')
+      const since = Number(url.searchParams.get('since') ?? 0)
+      const messages = []
+      if (since < seq) {
+        for (let i = since + 1; i <= seq; i++) {
+          messages.push({ seq: i, ts: 1700000000000 + i, text: `test-output-${i}` })
+        }
+      }
+      return { body: { ok: true, since, latestSeq: seq, count: messages.length, messages } }
+    }
+    if (req.url === '/command') {
+      const body = JSON.parse(req.body)
+      seen.push(body.command)
+      seq += 2
+      return {
+        body: {
+          ok: true,
+          dispatched: true,
+          command: body.command,
+          feedback: '已触发',
+          feedbackCaptured: true,
+          verdict: 'success',
+        },
+      }
+    }
+    return { status: 404, body: { error: 'not found' } }
+  })
+  try {
+    const io = makeIo()
+    assert.equal(await run(['--url', mock.url, 'scriptevent', 'fp:test'], io), EXIT_OK)
+    assert.equal(seen[0], 'scriptevent fp:test')
+    assert.match(io.out, /✓ 已触发 scriptevent fp:test/)
+
+    const io2 = makeIo()
+    assert.equal(await run(['--url', mock.url, 'scriptevent', 'fp:test', 'a', 'b'], io2), EXIT_OK)
+    assert.equal(seen[1], 'scriptevent fp:test a b')
+
+    const io3 = makeIo()
+    const code3 = await run(['--url', mock.url, 'scriptevent', 'fp:test', '--wait', '250'], io3)
+    assert.equal(code3, EXIT_OK)
+    assert.match(io3.out, /收到 \d+ 条新消息/)
+    assert.match(io3.out, /test-output-/)
+
+    const io4 = makeIo()
+    const code4 = await run(['--url', mock.url, '--json', 'scriptevent', 'fp:test', '--wait', '150'], io4)
+    assert.equal(code4, EXIT_OK)
+    const lines = io4.out.trim().split('\n').map((l) => JSON.parse(l))
+    assert.equal(lines[0].command, 'scriptevent fp:test')
+    assert.ok(lines.some((l) => l.type === 'summary'))
+
+    const io5 = makeIo()
+    assert.equal(await run(['--url', mock.url, 'scriptevent'], io5), EXIT_USAGE)
+    assert.match(io5.err, /缺少 scriptevent 事件 id/)
+
+    const io6 = makeIo()
+    assert.equal(await run(['--url', mock.url, 'scriptevent', 'bad id'], io6), EXIT_USAGE)
+    assert.match(io6.err, /不合法/)
+  } finally {
+    await mock.close()
+  }
+})

@@ -263,6 +263,8 @@ bd commands "time set day" "weather clear"   # 流式批量执行
 bd messages --since 0 --limit 20   # 按游标拉消息
 bd reload                          # 游戏内 /reload（重载脚本与函数，不重进世界）
 bd reload --all                    # 游戏内 /reload all（重新加载世界与所有资源/行为包，会重进地图）
+bd scriptevent fp:test             # 触发 /scriptevent fp:test（快捷测试入口）
+bd scriptevent fp:test --wait 1500 # 触发后等待 1.5 秒并打印新消息
 bd paths                           # 游戏数据目录、开发包目录与实时日志路径
 bd paths developmentBehaviorPacks  # 只输出单个路径，便于脚本取值
 bd log --lines 80 --grep Scripting # 查看最新实时游戏日志（--follow 持续跟踪）
@@ -288,6 +290,7 @@ echo "time set day" | bd command
 | `-f, --file <path>` | 从文件读取命令 |
 | `--all` | `reload`：执行 `/reload all`（重新加载世界与所有资源/行为包，会重进地图） |
 | `--lines <n>` / `--grep <pattern>` / `--follow` | `log`：显示行数、正则过滤、持续跟踪 |
+| `--wait <ms>` | `scriptevent`：触发后等待并打印新消息的毫秒数 |
 | `--since` / `--limit` | `messages` 的游标与条数上限（1–500） |
 | `--config <path>` / `--no-config` | 指定或跳过 `config/config.json` |
 
@@ -381,8 +384,10 @@ bd reload --all    # /reload all：重新加载世界与所有资源/行为包�
 bd log --lines 80 --grep "Scripting|error|warning"
 bd log --follow --grep Scripting     # 持续跟踪新增行，Ctrl+C 退出
 
-# 5. 以玩家身份执行命令并取回反馈，验证行为
-bd command "scriptevent xxx:test"
+# 5. 触发游戏内测试入口并取回反馈（--wait 等待脚本输出的后续消息）
+bd scriptevent xxx:test
+bd scriptevent xxx:test --wait 1500
+bd command "scriptevent xxx:test"   # 等价写法
 bd messages --since 0 --limit 50     # 命令产生多条输出或异步结果时用这个补读
 ```
 
