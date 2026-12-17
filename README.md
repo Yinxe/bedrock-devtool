@@ -311,9 +311,115 @@ cd cli && npm test
 
 测试用 Node 内置 `node:test` 起本地 mock HTTP 服务，覆盖单条命令、流式批量、`aborted`、消息游标、鉴权、错误码与退出码。
 
-### 热加载开发技能
+## 热加载开发（行为包 / 资源包）
 
-仓库自带技能 `.agents/skills/mcaddon-hot-reload/`，描述 MCBE 行为包/资源包的热加载开发闭环：把包同步到 `development_behavior_packs` / `development_resource_packs`，用 `bd reload` 执行游戏内 `/reload`，再用 `bd log` 读实时游戏日志确认版本与报错。`references/paths.md` 记录开发包目录与实时日志路径，`references/reload-facts.md` 记录 `/reload` 能生效和不能生效的改动。
+行为包（BP）、资源包（RP）以及其中的脚本（`BP/scripts`）和函数（`.mcfunction`）可以在**不重启游戏**的情况下热加载：把包放到游戏的开发包目录，改完文件后在游戏内执行 `/reload`。配合本仓库的 `bd` CLI，同步、重载、看日志三条命令就能完成一轮闭环。
+
+### 两条产物线不要混
+
+| 类型 | 位置 | 能否热加载 |
+| --- | --- | --- |
+| 行为包 / 资源包（`.mcaddon`、BP/RP、BP/scripts） | `com.mojang/development_behavior_packs/`、`com.mojang/development_resource_packs/` | 能。改脚本/函数内容后 `/reload` 生效 |
+| 本仓库原生模组（`.levipack`，`preload-native` 的 `.so`） | `/sdcard/Android/media/org.levimc.launcher/minecraft/com.mojang.minecraftpe/mods/<模组名>/` | **不能**。改 C++ 必须重新构建、替换 `.so` 并重启游戏 |
+
+`bd reload` 只重载行为包里的脚本与函数，不会重载原生 `.so`。
+
+### 目录
+
+游戏数据目录（`com.mojang`，以下为 Android + LeviLauncher 的默认位置）：
+
+```
+/sdcard/Android/media/org.levimc.launcher/minecraft/_shared/external/games/com.mojang/
+├── development_behavior_packs/    开发中的行为包（热加载放这里）
+├── development_resource_packs/    开发中的资源包
+├── behavior_packs/                已导入的正式行为包（.mcpack 导入后在这里）
+├── resource_packs/                已导入的正式资源包
+├── minecraftWorlds/<世界ID>/      世界存档；world_behavior_packs.json / world_resource_packs.json 记录该世界启用的包
+└── logs/
+    ├── RealtimeGameLog-*.txt      本模组写入的实时游戏日志（见上一节「实时游戏日志」）
+    └── ContentLog*.txt            游戏原生日志（退出游戏才落盘，别等它）
+```
+
+其他相关路径：
+
+| 用途 | 路径 |
+| --- | --- |
+| 原生模组安装目录 | `/sdcard/Android/media/org.levimc.launcher/minecraft/com.mojang.minecraftpe/mods/<模组名>/` |
+| 模组自身日志 | `/sdcard/Android/media/org.levimc.launcher/bedrock-devtool.log` |
+| 命令消息落盘 | `/sdcard/Android/media/org.levimc.launcher/bedrock-devtool-messages.log`（每次启动清空） |
+| 实时游戏日志目录 | `/sdcard/Android/media/org.levimc.launcher/minecraft/_shared/external/games/com.mojang/logs/` |
+
+这些路径集中定义在 `cli/src/paths.js`（模组侧在 `src/GameLog.cpp`、`src/FileLog.cpp`），换设备时只改一处。`bd paths` 会检查并打印它们：
+
+```bash
+bd paths                               # 人类可读输出
+bd paths --json                        # 机器可读
+bd paths developmentBehaviorPacks      # 只输出单个路径，便于脚本赋值
+```
+
+**注意**：游戏运行期间不要往 `/sdcard/Download/DSH-Go/` 写文件，会触发启动器导入页并关掉游戏；直接写上面的开发包目录即可。
+
+### 标准闭环
+
+```bash
+# 0. 确认前提：服务可达、玩家已进入世界、目录存在
+bd health
+bd paths
+
+# 1. 修改仓库里的 BP/RP 源码
+
+# 2. 同步到开发包目录（目录名与包名自定，和世界启用的包对应）
+BP="$(bd paths developmentBehaviorPacks)"
+cp -r <仓库里的BP目录>/. "$BP/<包名>/"
+# 有 rsync 时更省事：rsync -a --delete --exclude node_modules --exclude '.git' <仓库里的BP目录>/ "$BP/<包名>/"
+
+# 3. 在游戏内执行 /reload（等价于玩家手输）
+bd reload          # /reload
+bd reload --all    # /reload all
+
+# 4. 读实时日志，确认加载的是新代码
+bd log --lines 80 --grep "Scripting|error|warning"
+bd log --follow --grep Scripting     # 持续跟踪新增行，Ctrl+C 退出
+
+# 5. 以玩家身份执行命令并取回反馈，验证行为
+bd command "scriptevent xxx:test"
+bd messages --since 0 --limit 50     # 命令产生多条输出或异步结果时用这个补读
+```
+
+前提：包必须已在世界设置里启用。开发包首次使用通常需要在世界的「行为包 / 资源包」页面勾选一次（对应 `minecraftWorlds/<世界ID>/world_behavior_packs.json`、`world_resource_packs.json` 里的 UUID 条目），否则同步了也不会被加载。
+
+**每次改动都在代码里打版本标记**（例如在 `worldLoad` 时 `console.info("xxx v1.2.3")`），`bd reload` 后用 `bd log` 看到新版本号才算加载成功。日志里版本没变，就不要相信改动生效了。
+
+### `/reload` 能生效和不能生效的改动
+
+以下为游戏 1.26.52.3 的实测结论（来源：FakePlayer 项目探针，`api-probe-results.md` 的 reload 组；官方文档见 `gitRepos/bedrock-wiki/docs/commands/mcfunctions.md` 与 `docs/guide/project-setup.md`）：
+
+| 改动 | `/reload` 是否生效 |
+| --- | --- |
+| 已有脚本文件、已有 `.mcfunction` 文件的**内容**修改 | 生效 |
+| **新增或删除**脚本文件、改脚本入口或 manifest 结构 | 不生效，需退出世界再进入（或重新导入包） |
+| 贴图/模型/音效等客户端资源 | 不保证；音效等需要完整重启游戏，视觉资源异常先退出重进世界再看 |
+| 原生模组 `.so`（`.levipack`） | 不生效，必须重新构建并重启游戏 |
+
+`/reload` 的运行时语义：
+
+- 重载**所有**行为包的脚本与函数，命令不接受参数，不能指定单个包。
+- 会再次触发 `worldLoad`（模块重新求值、顶层代码重新执行），也会触发 `system.beforeEvents.shutdown`；退出世界同样触发 `shutdown`，单凭它区分不了重载和退出。
+- 旧定时器（`system.runInterval` 等）和旧事件订阅**自动失效，不残留**，不需要手工清理；但脚本内存里的计数器、缓存、冷却会归零。
+- 世界里的实体（模拟玩家、自定义实体等）**不会被清除**；重载后旧实体句柄失效，应按持久化标识（tag / 世界动态属性）重新查找，不要复用内存句柄。
+- 世界动态属性、存档数据跨 reload 保留。
+
+### 故障排查
+
+| 现象 | 先查 |
+| --- | --- |
+| `bd health` 连不上 | 游戏是否运行、是否加载了 Bedrock DevTool 原生模组；`bd paths` 看模组日志是否存在；模组日志末尾是否有 `HTTP 服务已监听` |
+| `playerReady: false` | 还没进入世界，先进入一个存档 |
+| `bd reload` 返回未捕获反馈 | reload 可能不产生聊天反馈；用 `bd log` 看是否有新的 `worldLoad` 日志，或 `bd command reload --json` 看原始结果 |
+| 日志里没有新版本号 | 包没同步对目录 / 世界没启用该开发包 / 改动属于新增或删除文件 / reload 没成功 |
+| 找不到实时日志 | 配置项 `realtimeGameLog` 是否为 `true`；游戏是否已启动并加载模组；`bd paths` 看 `logs/` 目录 |
+| 日志里有 `=== 队列溢出` | 日志刷屏丢条，缩短等待时间或加大 `--grep` 筛选 |
+| 改 C++ 后 reload 无效 | `.so` 不支持热重载，重建 `.levipack`、替换启动器模组目录并重启游戏 |
 
 ## 安全提示
 
