@@ -4,3 +4,6 @@ dist/
 
 # 打包中间产物
 *.levipack
+
+# Node.js 依赖（CLI 零依赖，仅防误提交）
+node_modules/

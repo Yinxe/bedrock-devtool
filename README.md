@@ -234,6 +234,76 @@ RealtimeGameLog-<日期>_<时间>-<构建标识>.txt
 
 配置项 `realtimeGameLog`，默认 `true`。设为 `false` 后模组行为与未实现该功能时一致，不产生实时日志。
 
+## 命令行工具（CLI）
+
+仓库自带一个零依赖的 Node.js 命令行客户端 `cli/`，把上面这些 HTTP 接口封装成 `bd` 命令，比手写 `curl` 更顺手，也方便 Agent / 脚本直接调用。
+
+### 安装与运行
+
+需要 Node.js 20 或更高版本，**不需要 `npm install`**（只用内置模块）：
+
+```bash
+cd cli
+node bin/bd.js health
+
+# 或者把 bd 加到 PATH 里，之后直接 bd ...
+npm link    # 在 cli/ 目录执行
+# 或者
+ln -sf "$PWD/bin/bd.js" /usr/local/bin/bd
+```
+
+### 常用命令
+
+```bash
+bd health                          # 服务与游戏状态
+bd endpoints                       # 列出 HTTP 端点
+bd command "give @s diamond 64"    # 执行单条命令
+bd command give @s diamond 64      # 引号可以省，参数会拼回一条命令
+bd commands "time set day" "weather clear"   # 流式批量执行
+bd messages --since 0 --limit 20   # 按游标拉消息
+
+# 从管道或文件读取命令（每行一条，# 开头为注释；也支持 JSON 字符串数组）
+bd commands - < commands.txt
+bd commands -f commands.txt
+echo "time set day" | bd command
+```
+
+`command` / `commands` 开头的 `/` 会自动去掉；批量执行会逐条打印结果并在最后打印汇总。
+
+### 全局选项
+
+| 选项 | 说明 |
+| --- | --- |
+| `-u, --url <url>` | 服务地址，默认 `http://127.0.0.1:19133` |
+| `--host <host>` / `--port <port>` | 分别指定主机与端口（`0.0.0.0` 会自动换成 `127.0.0.1`） |
+| `-t, --token <token>` | 鉴权令牌，对应配置里的 `token` |
+| `-j, --json` | 输出原始 JSON；批量模式输出 NDJSON |
+| `--pretty` | 配合 `--json` 缩进输出 |
+| `--timeout <ms>` | 请求超时（批量默认不超时） |
+| `-f, --file <path>` | 从文件读取命令 |
+| `--since` / `--limit` | `messages` 的游标与条数上限（1–500） |
+| `--config <path>` / `--no-config` | 指定或跳过 `config/config.json` |
+
+连接参数优先级：命令行选项 > 环境变量 > `config/config.json` > 内置默认值。
+环境变量有 `BEDROCK_DEVTOOL_URL`、`BEDROCK_DEVTOOL_TOKEN`、`BEDROCK_DEVTOOL_TIMEOUT_MS`。
+
+### 退出码
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 成功 |
+| 1 | 游戏侧失败 / 无法确认 / 批量中止 |
+| 2 | 用法错误、连接失败或 HTTP 错误 |
+| 3 | 游戏未就绪（玩家未进入世界，HTTP 503） |
+
+### 测试
+
+```bash
+cd cli && npm test
+```
+
+测试用 Node 内置 `node:test` 起本地 mock HTTP 服务，覆盖单条命令、流式批量、`aborted`、消息游标、鉴权、错误码与退出码。
+
 ## 安全提示
 
 默认监听 `0.0.0.0` 且无令牌，意味着**同网段任何设备都能执行游戏命令**。
@@ -422,5 +492,6 @@ bedrock-devtool/
 ├── src/                C++ 源码
 ├── scripts/build.sh    构建入口
 ├── scripts/check.sh    C++ 格式与自检
+├── cli/                Node.js 命令行客户端（零依赖）
 └── README.md           本文档
 ```

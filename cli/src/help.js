@@ -1,0 +1,60 @@
+/** 版本与帮助文本。 */
+
+export const VERSION = '0.1.0'
+
+export const HELP = `bedrock-devtool CLI — 与游戏内 Bedrock DevTool 模组通信的命令行工具
+
+用法：
+  bd [全局选项] <命令> [参数...]
+
+命令：
+  health                         查看服务与游戏就绪状态
+  endpoints                      列出服务暴露的全部 HTTP 端点
+  messages [since]               按序号游标拉取游戏消息历史
+  command <命令...>              执行单条命令（别名：run）
+  commands [命令...]             流式批量执行命令（别名：batch）
+  help                           显示本帮助
+  version                        显示版本号
+
+全局选项：
+  -u, --url <url>                服务地址，如 http://127.0.0.1:19133
+      --host <host>              服务主机（配合 --port，默认 127.0.0.1）
+      --port <port>              服务端口（默认 19133）
+  -t, --token <token>            鉴权令牌（对应配置里的 token）
+  -j, --json                     输出原始 JSON（批量模式输出 NDJSON）
+      --pretty                   配合 --json 缩进输出（批量模式不生效）
+      --timeout <ms>             请求超时毫秒数（批量默认不超时）
+  -f, --file <path>              从文件读取命令（每行一条，# 开头为注释）
+      --limit <n>                messages：最多返回条数（1-500）
+      --since <seq>              messages：只取序号大于该值的消息
+      --config <path>            指定 config.json 路径（默认自动查找）
+      --no-config                不读取 config.json，只用默认值与选项
+  -h, --help                     显示本帮助
+  -V, --version                  显示版本号
+
+输入方式：
+  bd command "time set day"
+  bd command give @s diamond 64
+  echo "time set day" | bd command
+  bd commands "time set day" "weather clear"
+  bd commands -f commands.txt
+  bd commands - < commands.txt        # 或 JSON 数组：["cmd1","cmd2"]
+
+环境变量：
+  BEDROCK_DEVTOOL_URL            默认服务地址
+  BEDROCK_DEVTOOL_TOKEN          默认鉴权令牌
+  BEDROCK_DEVTOOL_TIMEOUT_MS     默认请求超时
+
+退出码：
+  0  成功
+  1  游戏侧失败 / 无法确认 / 批量中止
+  2  用法错误、连接失败或 HTTP 错误
+  3  游戏未就绪（玩家未进入世界，HTTP 503）
+
+示例：
+  bd health
+  bd command "give @s diamond 64"
+  bd commands "time set day" "weather clear" --json
+  bd messages --since 0 --limit 20
+  bd --url http://192.168.1.10:19133 --token secret health
+`
