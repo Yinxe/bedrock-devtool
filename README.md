@@ -261,8 +261,8 @@ bd command "give @s diamond 64"    # 执行单条命令
 bd command give @s diamond 64      # 引号可以省，参数会拼回一条命令
 bd commands "time set day" "weather clear"   # 流式批量执行
 bd messages --since 0 --limit 20   # 按游标拉消息
-bd reload                          # 游戏内 /reload（热重载脚本与函数）
-bd reload --all                    # 游戏内 /reload all
+bd reload                          # 游戏内 /reload（重载脚本与函数，不重进世界）
+bd reload --all                    # 游戏内 /reload all（重新加载世界与所有资源/行为包，会重进地图）
 bd paths                           # 游戏数据目录、开发包目录与实时日志路径
 bd paths developmentBehaviorPacks  # 只输出单个路径，便于脚本取值
 bd log --lines 80 --grep Scripting # 查看最新实时游戏日志（--follow 持续跟踪）
@@ -286,7 +286,7 @@ echo "time set day" | bd command
 | `--pretty` | 配合 `--json` 缩进输出 |
 | `--timeout <ms>` | 请求超时（批量默认不超时） |
 | `-f, --file <path>` | 从文件读取命令 |
-| `--all` | `reload`：执行 `/reload all` |
+| `--all` | `reload`：执行 `/reload all`（重新加载世界与所有资源/行为包，会重进地图） |
 | `--lines <n>` / `--grep <pattern>` / `--follow` | `log`：显示行数、正则过滤、持续跟踪 |
 | `--since` / `--limit` | `messages` 的游标与条数上限（1–500） |
 | `--config <path>` / `--no-config` | 指定或跳过 `config/config.json` |
@@ -322,7 +322,7 @@ cd cli && npm test
 | 行为包 / 资源包（`.mcaddon`、BP/RP、BP/scripts） | `com.mojang/development_behavior_packs/`、`com.mojang/development_resource_packs/` | 能。改脚本/函数内容后 `/reload` 生效 |
 | 本仓库原生模组（`.levipack`，`preload-native` 的 `.so`） | `/sdcard/Android/media/org.levimc.launcher/minecraft/com.mojang.minecraftpe/mods/<模组名>/` | **不能**。改 C++ 必须重新构建、替换 `.so` 并重启游戏 |
 
-`bd reload` 只重载行为包里的脚本与函数，不会重载原生 `.so`。
+`bd reload` 只重载行为包里的脚本与函数，不会重载原生 `.so`；`bd reload --all` 会重新加载世界与所有资源/行为包，**会重进地图**。
 
 ### 目录
 
@@ -374,8 +374,8 @@ cp -r <仓库里的BP目录>/. "$BP/<包名>/"
 # 有 rsync 时更省事：rsync -a --delete --exclude node_modules --exclude '.git' <仓库里的BP目录>/ "$BP/<包名>/"
 
 # 3. 在游戏内执行 /reload（等价于玩家手输）
-bd reload          # /reload
-bd reload --all    # /reload all
+bd reload          # /reload：重载所有行为包的脚本与函数，不重进世界
+bd reload --all    # /reload all：重新加载世界与所有资源/行为包（会重进地图）
 
 # 4. 读实时日志，确认加载的是新代码
 bd log --lines 80 --grep "Scripting|error|warning"
@@ -389,6 +389,22 @@ bd messages --since 0 --limit 50     # 命令产生多条输出或异步结果�
 前提：包必须已在世界设置里启用。开发包首次使用通常需要在世界的「行为包 / 资源包」页面勾选一次（对应 `minecraftWorlds/<世界ID>/world_behavior_packs.json`、`world_resource_packs.json` 里的 UUID 条目），否则同步了也不会被加载。
 
 **每次改动都在代码里打版本标记**（例如在 `worldLoad` 时 `console.info("xxx v1.2.3")`），`bd reload` 后用 `bd log` 看到新版本号才算加载成功。日志里版本没变，就不要相信改动生效了。
+
+### `/reload` 与 `/reload all` 的区别
+
+游戏内 `help reload` 原文：
+
+```
+reload:
+重新加载所有行为包中的所有函数和脚本文件，或者重新加载世界和所有资源及行为包。
+使用：
+- /reload [all: reload_all]
+```
+
+| 命令 | 作用 | 是否重进世界 |
+| --- | --- | --- |
+| `/reload`（`bd reload`） | 重载所有行为包中的函数与脚本文件 | **不重进**，玩家留在原地，世界状态保留 |
+| `/reload all`（`bd reload --all`） | 重新加载世界和所有资源及行为包 | **会重进地图**：玩家被重新载入世界，期间几秒内命令可能返回未确认，等 `bd health` 恢复 `playerReady: true` 再继续 |
 
 ### `/reload` 能生效和不能生效的改动
 
