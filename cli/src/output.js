@@ -71,6 +71,26 @@ export function formatCommandResult(result) {
   return lines.join('\n') + '\n'
 }
 
+/** 格式化 reload 结果（reload 发出即算接受，反馈可能为空）。 */
+export function formatReloadResult(result) {
+  const command = result.command ?? 'reload'
+  if (!result.dispatched) {
+    return `✗ ${command}\n  未发出：${result.error ?? '未知错误'}\n`
+  }
+  if (result.ok) {
+    const lines = [`✓ ${command} 已执行`]
+    if (result.feedback) lines.push(`  反馈：${result.feedback}`)
+    return lines.join('\n') + '\n'
+  }
+  if (result.verdict === 'unconfirmed') {
+    return (
+      `↻ ${command} 已发出（未在等待窗内捕获反馈）\n` +
+      '  reload 可能不产生即时反馈；请读实时日志确认脚本是否已重新加载\n'
+    )
+  }
+  return `✗ ${command}\n  反馈：${result.feedback || '（无）'}\n`
+}
+
 /** 格式化批量流中的一行 item。 */
 export function formatBatchItem(item) {
   let status
@@ -111,5 +131,23 @@ export function formatMessages(result) {
   const lines = messages.map((item) => `[${item.seq}] ${formatClock(item.ts)} ${item.text}`)
   if (lines.length === 0) lines.push('（没有新消息）')
   lines.push(`latestSeq=${result.latestSeq} 本页 ${result.count ?? messages.length} 条`)
+  return lines.join('\n') + '\n'
+}
+
+/** 格式化设备路径结果。 */
+export function formatPaths(result) {
+  const mark = (ok) => (ok ? '✓' : '✗')
+  const lines = [
+    '游戏数据目录（com.mojang）：',
+    `  ${result.mojangDir}`,
+    `  ${mark(result.exists?.developmentBehaviorPacks)} 行为包开发目录：${result.developmentBehaviorPacks}`,
+    `  ${mark(result.exists?.developmentResourcePacks)} 资源包开发目录：${result.developmentResourcePacks}`,
+    `  ${mark(result.exists?.logsDir)} 日志目录：${result.logsDir}`,
+    `  ${mark(result.exists?.modLog)} 模组日志：${result.modLog}`,
+    `  ${mark(result.exists?.messagesLog)} 消息落盘日志：${result.messagesLog}`,
+    `  实时游戏日志：${result.latestRealtimeLog ?? '（还没有，确认游戏已加载模组）'}`,
+    '启动器原生模组目录：',
+    `  ${result.launcherModsDir}`,
+  ]
   return lines.join('\n') + '\n'
 }

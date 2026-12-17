@@ -360,3 +360,107 @@ test('BridgeError exposes code/status for programmatic use', () => {
   assert.equal(error.code, 'HTTP')
   assert.equal(error.status, 400)
 })
+
+test('reload: sends /reload, handles success/unconfirmed/failure, supports --all', async () => {
+  const seen = []
+  let next = {
+    ok: true,
+    dispatched: true,
+    command: 'reload',
+    feedback: '函数和脚本文件已重新加载',
+    feedbackCaptured: true,
+    verdict: 'success',
+  }
+  const mock = await startMock((req) => {
+    seen.push({ url: req.url, body: JSON.parse(req.body) })
+    return { body: next }
+  })
+  try {
+    const io = makeIo()
+    assert.equal(await run(['--url', mock.url, 'reload'], io), EXIT_OK)
+    assert.match(io.out, /✓ reload 已执行/)
+    assert.match(io.out, /函数和脚本文件已重新加载/)
+    assert.deepEqual(seen[0], { url: '/command', body: { command: 'reload' } })
+
+    const ioAll = makeIo()
+    assert.equal(await run(['--url', mock.url, 'reload', '--all'], ioAll), EXIT_OK)
+    assert.deepEqual(seen[1], { url: '/command', body: { command: 'reload all' } })
+
+    // reload 不产生即时反馈时视为已发出
+    next = {
+      ok: false,
+      dispatched: true,
+      command: 'reload',
+      feedback: '',
+      feedbackCaptured: false,
+      verdict: 'unconfirmed',
+    }
+    const io2 = makeIo()
+    assert.equal(await run(['--url', mock.url, 'reload'], io2), EXIT_OK)
+    assert.match(io2.out, /↻ reload 已发出/)
+
+    // 游戏侧明确失败 → 退出码 1
+    next = {
+      ok: false,
+      dispatched: true,
+      command: 'reload',
+      feedback: '§c未知命令',
+      feedbackCaptured: true,
+      verdict: 'failure',
+    }
+    const io3 = makeIo()
+    assert.equal(await run(['--url', mock.url, 'reload'], io3), 1)
+    assert.match(io3.out, /✗ reload/)
+
+    // 未发出 → 退出码 1
+    next = {
+      ok: false,
+      dispatched: false,
+      command: 'reload',
+      feedback: '',
+      feedbackCaptured: false,
+      verdict: 'failure',
+      error: '内部对象未就绪',
+    }
+    const io4 = makeIo()
+    assert.equal(await run(['--url', mock.url, 'reload'], io4), 1)
+    assert.match(io4.out, /未发出/)
+
+    // 多余参数 → 用法错误
+    const io5 = makeIo()
+    assert.equal(await run(['--url', mock.url, 'reload', 'extra'], io5), EXIT_USAGE)
+    assert.match(io5.err, /reload 不接受位置参数/)
+  } finally {
+    await mock.close()
+  }
+})
+
+test('paths and log: realtime log discovery, filtering and tail', async () => {
+  const { mkdtempSync, writeFileSync, utimesSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const pathMod = await import('node:path')
+  const { latestRealtimeLog, filterLines, readLogTail } = await import('../src/paths.js')
+
+  const dir = mkdtempSync(pathMod.join(tmpdir(), 'bd-log-'))
+  try {
+    const oldFile = pathMod.join(dir, 'RealtimeGameLog-old.txt')
+    const newFile = pathMod.join(dir, 'RealtimeGameLog-new.txt')
+    const otherFile = pathMod.join(dir, 'ContentLog-other.txt')
+    writeFileSync(oldFile, 'old\n')
+    writeFileSync(newFile, 'line1\nline2\nline3\n')
+    writeFileSync(otherFile, 'other\n')
+    const old = new Date(Date.now() - 60_000)
+    utimesSync(oldFile, old, old)
+    const latest = latestRealtimeLog(dir)
+    assert.equal(latest.name, 'RealtimeGameLog-new.txt')
+
+    assert.deepEqual(filterLines(['alpha', 'Beta', 'gamma'], 'bet'), ['Beta'])
+    assert.deepEqual(filterLines(['a.b', 'axb'], 'a\\.b'), ['a.b'])
+    assert.deepEqual(filterLines(['a[x', 'b'], '[x'), ['a[x'])
+
+    assert.deepEqual(readLogTail(newFile, { lines: 2 }), ['line2', 'line3'])
+    assert.deepEqual(readLogTail(newFile, { lines: 0, grep: '2' }), ['line2'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

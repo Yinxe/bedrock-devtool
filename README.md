@@ -261,6 +261,11 @@ bd command "give @s diamond 64"    # 执行单条命令
 bd command give @s diamond 64      # 引号可以省，参数会拼回一条命令
 bd commands "time set day" "weather clear"   # 流式批量执行
 bd messages --since 0 --limit 20   # 按游标拉消息
+bd reload                          # 游戏内 /reload（热重载脚本与函数）
+bd reload --all                    # 游戏内 /reload all
+bd paths                           # 游戏数据目录、开发包目录与实时日志路径
+bd paths developmentBehaviorPacks  # 只输出单个路径，便于脚本取值
+bd log --lines 80 --grep Scripting # 查看最新实时游戏日志（--follow 持续跟踪）
 
 # 从管道或文件读取命令（每行一条，# 开头为注释；也支持 JSON 字符串数组）
 bd commands - < commands.txt
@@ -281,6 +286,8 @@ echo "time set day" | bd command
 | `--pretty` | 配合 `--json` 缩进输出 |
 | `--timeout <ms>` | 请求超时（批量默认不超时） |
 | `-f, --file <path>` | 从文件读取命令 |
+| `--all` | `reload`：执行 `/reload all` |
+| `--lines <n>` / `--grep <pattern>` / `--follow` | `log`：显示行数、正则过滤、持续跟踪 |
 | `--since` / `--limit` | `messages` 的游标与条数上限（1–500） |
 | `--config <path>` / `--no-config` | 指定或跳过 `config/config.json` |
 
@@ -303,6 +310,10 @@ cd cli && npm test
 ```
 
 测试用 Node 内置 `node:test` 起本地 mock HTTP 服务，覆盖单条命令、流式批量、`aborted`、消息游标、鉴权、错误码与退出码。
+
+### 热加载开发技能
+
+仓库自带技能 `.agents/skills/mcaddon-hot-reload/`，描述 MCBE 行为包/资源包的热加载开发闭环：把包同步到 `development_behavior_packs` / `development_resource_packs`，用 `bd reload` 执行游戏内 `/reload`，再用 `bd log` 读实时游戏日志确认版本与报错。`references/paths.md` 记录开发包目录与实时日志路径，`references/reload-facts.md` 记录 `/reload` 能生效和不能生效的改动。
 
 ## 安全提示
 

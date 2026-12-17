@@ -13,6 +13,9 @@ export const HELP = `bedrock-devtool CLI — 与游戏内 Bedrock DevTool 模组
   messages [since]               按序号游标拉取游戏消息历史
   command <命令...>              执行单条命令（别名：run）
   commands [命令...]             流式批量执行命令（别名：batch）
+  reload                         在游戏中执行 /reload（热重载脚本与函数）
+  paths [key]                    打印游戏数据目录与实时日志路径（key 只输出单个路径）
+  log [--lines n] [--grep p]     查看最新实时游戏日志（--follow 持续跟踪）
   help                           显示本帮助
   version                        显示版本号
 
@@ -25,6 +28,10 @@ export const HELP = `bedrock-devtool CLI — 与游戏内 Bedrock DevTool 模组
       --pretty                   配合 --json 缩进输出（批量模式不生效）
       --timeout <ms>             请求超时毫秒数（批量默认不超时）
   -f, --file <path>              从文件读取命令（每行一条，# 开头为注释）
+      --all                      reload：执行 /reload all
+      --lines <n>                log：显示最后 n 行（默认 50，0 表示全部）
+      --grep <pattern>           log：按正则过滤（非法正则退化为子串匹配）
+      --follow                   log：持续跟踪新增内容（Ctrl+C 退出）
       --limit <n>                messages：最多返回条数（1-500）
       --since <seq>              messages：只取序号大于该值的消息
       --config <path>            指定 config.json 路径（默认自动查找）
@@ -54,6 +61,11 @@ export const HELP = `bedrock-devtool CLI — 与游戏内 Bedrock DevTool 模组
 示例：
   bd health
   bd command "give @s diamond 64"
+  bd reload
+  bd reload --all
+  bd paths
+  bd paths developmentBehaviorPacks
+  bd log --lines 100 --grep Scripting
   bd commands "time set day" "weather clear" --json
   bd messages --since 0 --limit 20
   bd --url http://192.168.1.10:19133 --token secret health

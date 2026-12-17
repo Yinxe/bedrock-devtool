@@ -15,9 +15,19 @@ const VALUE_OPTIONS = new Set([
   'limit',
   'since',
   'config',
+  'lines',
+  'grep',
 ])
 
-const BOOLEAN_OPTIONS = new Set(['json', 'pretty', 'help', 'version', 'no-config'])
+const BOOLEAN_OPTIONS = new Set([
+  'json',
+  'pretty',
+  'help',
+  'version',
+  'no-config',
+  'all',
+  'follow',
+])
 
 const ALIASES = {
   '-u': 'url',

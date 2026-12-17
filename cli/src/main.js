@@ -4,12 +4,19 @@
  * 所有 I/O 通过参数注入，便于在测试里替换 stdin/stdout/fetch。
  */
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, parseIntegerOption, UsageError } from './args.js'
 import { BedrockClient, BridgeError, normalizeBaseUrl } from './client.js'
 import { HELP, VERSION } from './help.js'
+import {
+  devicePaths,
+  filterLines,
+  inspectPaths,
+  latestRealtimeLog,
+  readLogTail,
+} from './paths.js'
 import {
   formatBatchAborted,
   formatBatchItem,
@@ -18,6 +25,8 @@ import {
   formatEndpoints,
   formatHealth,
   formatMessages,
+  formatPaths,
+  formatReloadResult,
 } from './output.js'
 
 export const EXIT_OK = 0
@@ -257,10 +266,97 @@ export async function run(argv, io = {}) {
     return EXIT_OK
   }
 
-  const known = new Set(['health', 'endpoints', 'messages', 'command', 'run', 'commands', 'batch'])
+  const known = new Set([
+    'health',
+    'endpoints',
+    'messages',
+    'command',
+    'run',
+    'commands',
+    'batch',
+    'reload',
+    'paths',
+    'log',
+  ])
   if (!known.has(command)) {
     writeErr(`错误：未知命令 ${command}\n\n${HELP}`)
     return EXIT_USAGE
+  }
+
+  // 离线命令：不依赖 HTTP 服务，先于连接配置处理。
+  if (command === 'paths') {
+    const info = inspectPaths()
+    if (args.length > 0) {
+      // bd paths <key>：只输出单个路径，便于脚本取值，如 export BP=$(bd paths developmentBehaviorPacks)
+      const key = args[0]
+      if (!(key in info)) {
+        writeErr(`错误：未知路径键 ${key}。可用键：${Object.keys(info).join(', ')}\n`)
+        return EXIT_USAGE
+      }
+      const value = info[key]
+      if (value === null || value === undefined) {
+        writeErr(`错误：${key} 不存在\n`)
+        return EXIT_USAGE
+      }
+      write(`${typeof value === 'string' ? value : JSON.stringify(value)}\n`)
+      return EXIT_OK
+    }
+    if (wantJson) printJson(write, info, pretty)
+    else write(formatPaths(info))
+    return EXIT_OK
+  }
+  if (command === 'log') {
+    try {
+      const paths = devicePaths()
+      const target = args[0] ? args[0] : null
+      const file = target || latestRealtimeLog(paths.logsDir)?.path
+      if (!file || !existsSync(file)) {
+        writeErr('错误：找不到实时游戏日志。确认游戏已加载本模组，或用 bd paths 查看日志目录。\n')
+        return EXIT_USAGE
+      }
+      const lines =
+        options.lines !== undefined ? parseIntegerOption('lines', options.lines, { min: 0 }) : 50
+      const printTail = () => {
+        const rows = readLogTail(file, { lines, grep: options.grep })
+        for (const row of rows) write(`${row}\n`)
+      }
+      if (!options.follow) {
+        printTail()
+        return EXIT_OK
+      }
+      // --follow：先打印当前尾部，再持续跟踪新增内容。
+      printTail()
+      let offset = statSync(file).size
+      const timer = setInterval(() => {
+        try {
+          const size = statSync(file).size
+          if (size <= offset) {
+            if (size < offset) offset = 0
+            return
+          }
+          const fd = readFileSync(file)
+          const chunk = fd.subarray(offset).toString('utf8')
+          offset = size
+          for (const row of filterLines(chunk.split(/\r?\n/).filter(Boolean), options.grep)) {
+            write(`${row}\n`)
+          }
+        } catch {
+          // 文件被轮转或暂不可读时静默等待下一次轮询
+        }
+      }, 500)
+      await new Promise((resolve) => {
+        process.once('SIGINT', resolve)
+        process.once('SIGTERM', resolve)
+      })
+      clearInterval(timer)
+      return EXIT_OK
+    } catch (error) {
+      if (error instanceof UsageError) {
+        writeErr(`错误：${error.message}\n`)
+        return EXIT_USAGE
+      }
+      throw error
+    }
   }
 
   let connection
@@ -317,6 +413,19 @@ export async function run(argv, io = {}) {
       if (wantJson) printJson(write, result, pretty)
       else write(formatCommandResult(result))
       return result.ok ? EXIT_OK : EXIT_COMMAND_FAILED
+    }
+
+    if (command === 'reload') {
+      if (args.length > 0) {
+        throw new UsageError('reload 不接受位置参数（可选 --all）')
+      }
+      const reloadCommand = options.all ? 'reload all' : 'reload'
+      const result = await client.command(reloadCommand)
+      if (wantJson) printJson(write, result, pretty)
+      else write(formatReloadResult(result))
+      if (!result.dispatched) return EXIT_COMMAND_FAILED
+      if (result.ok || result.verdict === 'unconfirmed') return EXIT_OK
+      return EXIT_COMMAND_FAILED
     }
 
     if (command === 'commands' || command === 'batch') {
