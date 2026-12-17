@@ -5,7 +5,7 @@ export const VERSION = '0.1.0'
 export const HELP = `bedrock-devtool CLI — 与游戏内 Bedrock DevTool 模组通信的命令行工具
 
 用法：
-  bd [全局选项] <命令> [参数...]
+  mcdev [全局选项] <命令> [参数...]
 
 命令：
   health                         查看服务与游戏就绪状态
@@ -42,12 +42,12 @@ export const HELP = `bedrock-devtool CLI — 与游戏内 Bedrock DevTool 模组
   -V, --version                  显示版本号
 
 输入方式：
-  bd command "time set day"
-  bd command give @s diamond 64
-  echo "time set day" | bd command
-  bd commands "time set day" "weather clear"
-  bd commands -f commands.txt
-  bd commands - < commands.txt        # 或 JSON 数组：["cmd1","cmd2"]
+  mcdev command "time set day"
+  mcdev command give @s diamond 64
+  echo "time set day" | mcdev command
+  mcdev commands "time set day" "weather clear"
+  mcdev commands -f commands.txt
+  mcdev commands - < commands.txt        # 或 JSON 数组：["cmd1","cmd2"]
 
 环境变量：
   BEDROCK_DEVTOOL_URL            默认服务地址
@@ -61,16 +61,16 @@ export const HELP = `bedrock-devtool CLI — 与游戏内 Bedrock DevTool 模组
   3  游戏未就绪（玩家未进入世界，HTTP 503）
 
 示例：
-  bd health
-  bd command "give @s diamond 64"
-  bd reload
-  bd reload --all
-  bd scriptevent fp:test
-  bd scriptevent fp:test --wait 1500
-  bd paths
-  bd paths developmentBehaviorPacks
-  bd log --lines 100 --grep Scripting
-  bd commands "time set day" "weather clear" --json
-  bd messages --since 0 --limit 20
-  bd --url http://192.168.1.10:19133 --token secret health
+  mcdev health
+  mcdev command "give @s diamond 64"
+  mcdev reload
+  mcdev reload --all
+  mcdev scriptevent fp:test
+  mcdev scriptevent fp:test --wait 1500
+  mcdev paths
+  mcdev paths developmentBehaviorPacks
+  mcdev log --lines 100 --grep Scripting
+  mcdev commands "time set day" "weather clear" --json
+  mcdev messages --since 0 --limit 20
+  mcdev --url http://192.168.1.10:19133 --token secret health
 `

@@ -236,7 +236,7 @@ RealtimeGameLog-<日期>_<时间>-<构建标识>.txt
 
 ## 命令行工具（CLI）
 
-仓库自带一个零依赖的 Node.js 命令行客户端 `cli/`，把上面这些 HTTP 接口封装成 `bd` 命令，比手写 `curl` 更顺手，也方便 Agent / 脚本直接调用。
+仓库自带一个零依赖的 Node.js 命令行客户端 `cli/`，把上面这些 HTTP 接口封装成 `mcdev` 命令，比手写 `curl` 更顺手，也方便 Agent / 脚本直接调用。
 
 ### 安装与运行
 
@@ -244,35 +244,35 @@ RealtimeGameLog-<日期>_<时间>-<构建标识>.txt
 
 ```bash
 cd cli
-node bin/bd.js health
+node bin/mcdev.js health
 
-# 或者把 bd 加到 PATH 里，之后直接 bd ...
+# 或者把 mcdev 加到 PATH 里，之后直接 mcdev ...
 npm link    # 在 cli/ 目录执行
 # 或者
-ln -sf "$PWD/bin/bd.js" /usr/local/bin/bd
+ln -sf "$PWD/bin/mcdev.js" /usr/local/bin/mcdev
 ```
 
 ### 常用命令
 
 ```bash
-bd health                          # 服务与游戏状态
-bd endpoints                       # 列出 HTTP 端点
-bd command "give @s diamond 64"    # 执行单条命令
-bd command give @s diamond 64      # 引号可以省，参数会拼回一条命令
-bd commands "time set day" "weather clear"   # 流式批量执行
-bd messages --since 0 --limit 20   # 按游标拉消息
-bd reload                          # 游戏内 /reload（重载脚本与函数，不重进世界）
-bd reload --all                    # 游戏内 /reload all（重新加载世界与所有资源/行为包，会重进地图）
-bd scriptevent fp:test             # 触发 /scriptevent fp:test（快捷测试入口）
-bd scriptevent fp:test --wait 1500 # 触发后等待 1.5 秒并打印新消息
-bd paths                           # 游戏数据目录、开发包目录与实时日志路径
-bd paths developmentBehaviorPacks  # 只输出单个路径，便于脚本取值
-bd log --lines 80 --grep Scripting # 查看最新实时游戏日志（--follow 持续跟踪）
+mcdev health                          # 服务与游戏状态
+mcdev endpoints                       # 列出 HTTP 端点
+mcdev command "give @s diamond 64"    # 执行单条命令
+mcdev command give @s diamond 64      # 引号可以省，参数会拼回一条命令
+mcdev commands "time set day" "weather clear"   # 流式批量执行
+mcdev messages --since 0 --limit 20   # 按游标拉消息
+mcdev reload                          # 游戏内 /reload（重载脚本与函数，不重进世界）
+mcdev reload --all                    # 游戏内 /reload all（重新加载世界与所有资源/行为包，会重进地图）
+mcdev scriptevent fp:test             # 触发 /scriptevent fp:test（快捷测试入口）
+mcdev scriptevent fp:test --wait 1500 # 触发后等待 1.5 秒并打印新消息
+mcdev paths                           # 游戏数据目录、开发包目录与实时日志路径
+mcdev paths developmentBehaviorPacks  # 只输出单个路径，便于脚本取值
+mcdev log --lines 80 --grep Scripting # 查看最新实时游戏日志（--follow 持续跟踪）
 
 # 从管道或文件读取命令（每行一条，# 开头为注释；也支持 JSON 字符串数组）
-bd commands - < commands.txt
-bd commands -f commands.txt
-echo "time set day" | bd command
+mcdev commands - < commands.txt
+mcdev commands -f commands.txt
+echo "time set day" | mcdev command
 ```
 
 `command` / `commands` 开头的 `/` 会自动去掉；批量执行会逐条打印结果并在最后打印汇总。
@@ -316,7 +316,7 @@ cd cli && npm test
 
 ## 热加载开发（行为包 / 资源包）
 
-行为包（BP）、资源包（RP）以及其中的脚本（`BP/scripts`）和函数（`.mcfunction`）可以在**不重启游戏**的情况下热加载：把包放到游戏的开发包目录，改完文件后在游戏内执行 `/reload`。配合本仓库的 `bd` CLI，同步、重载、看日志三条命令就能完成一轮闭环。
+行为包（BP）、资源包（RP）以及其中的脚本（`BP/scripts`）和函数（`.mcfunction`）可以在**不重启游戏**的情况下热加载：把包放到游戏的开发包目录，改完文件后在游戏内执行 `/reload`。配合本仓库的 `mcdev` CLI，同步、重载、看日志三条命令就能完成一轮闭环。
 
 ### 两条产物线不要混
 
@@ -325,7 +325,7 @@ cd cli && npm test
 | 行为包 / 资源包（`.mcaddon`、BP/RP、BP/scripts） | `com.mojang/development_behavior_packs/`、`com.mojang/development_resource_packs/` | 能。改脚本/函数内容后 `/reload` 生效 |
 | 本仓库原生模组（`.levipack`，`preload-native` 的 `.so`） | `/sdcard/Android/media/org.levimc.launcher/minecraft/com.mojang.minecraftpe/mods/<模组名>/` | **不能**。改 C++ 必须重新构建、替换 `.so` 并重启游戏 |
 
-`bd reload` 只重载行为包里的脚本与函数，不会重载原生 `.so`；`bd reload --all` 会重新加载世界与所有资源/行为包，**会重进地图**。
+`mcdev reload` 只重载行为包里的脚本与函数，不会重载原生 `.so`；`mcdev reload --all` 会重新加载世界与所有资源/行为包，**会重进地图**。
 
 ### 目录
 
@@ -352,12 +352,12 @@ cd cli && npm test
 | 命令消息落盘 | `/sdcard/Android/media/org.levimc.launcher/bedrock-devtool-messages.log`（每次启动清空） |
 | 实时游戏日志目录 | `/sdcard/Android/media/org.levimc.launcher/minecraft/_shared/external/games/com.mojang/logs/` |
 
-这些路径集中定义在 `cli/src/paths.js`（模组侧在 `src/GameLog.cpp`、`src/FileLog.cpp`），换设备时只改一处。`bd paths` 会检查并打印它们：
+这些路径集中定义在 `cli/src/paths.js`（模组侧在 `src/GameLog.cpp`、`src/FileLog.cpp`），换设备时只改一处。`mcdev paths` 会检查并打印它们：
 
 ```bash
-bd paths                               # 人类可读输出
-bd paths --json                        # 机器可读
-bd paths developmentBehaviorPacks      # 只输出单个路径，便于脚本赋值
+mcdev paths                               # 人类可读输出
+mcdev paths --json                        # 机器可读
+mcdev paths developmentBehaviorPacks      # 只输出单个路径，便于脚本赋值
 ```
 
 **注意**：游戏运行期间不要往 `/sdcard/Download/DSH-Go/` 写文件，会触发启动器导入页并关掉游戏；直接写上面的开发包目录即可。
@@ -366,34 +366,34 @@ bd paths developmentBehaviorPacks      # 只输出单个路径，便于脚本赋
 
 ```bash
 # 0. 确认前提：服务可达、玩家已进入世界、目录存在
-bd health
-bd paths
+mcdev health
+mcdev paths
 
 # 1. 修改仓库里的 BP/RP 源码
 
 # 2. 同步到开发包目录（目录名与包名自定，和世界启用的包对应）
-BP="$(bd paths developmentBehaviorPacks)"
+BP="$(mcdev paths developmentBehaviorPacks)"
 cp -r <仓库里的BP目录>/. "$BP/<包名>/"
 # 有 rsync 时更省事：rsync -a --delete --exclude node_modules --exclude '.git' <仓库里的BP目录>/ "$BP/<包名>/"
 
 # 3. 在游戏内执行 /reload（等价于玩家手输）
-bd reload          # /reload：重载所有行为包的脚本与函数，不重进世界
-bd reload --all    # /reload all：重新加载世界与所有资源/行为包（会重进地图）
+mcdev reload          # /reload：重载所有行为包的脚本与函数，不重进世界
+mcdev reload --all    # /reload all：重新加载世界与所有资源/行为包（会重进地图）
 
 # 4. 读实时日志，确认加载的是新代码
-bd log --lines 80 --grep "Scripting|error|warning"
-bd log --follow --grep Scripting     # 持续跟踪新增行，Ctrl+C 退出
+mcdev log --lines 80 --grep "Scripting|error|warning"
+mcdev log --follow --grep Scripting     # 持续跟踪新增行，Ctrl+C 退出
 
 # 5. 触发游戏内测试入口并取回反馈（--wait 等待脚本输出的后续消息）
-bd scriptevent xxx:test
-bd scriptevent xxx:test --wait 1500
-bd command "scriptevent xxx:test"   # 等价写法
-bd messages --since 0 --limit 50     # 命令产生多条输出或异步结果时用这个补读
+mcdev scriptevent xxx:test
+mcdev scriptevent xxx:test --wait 1500
+mcdev command "scriptevent xxx:test"   # 等价写法
+mcdev messages --since 0 --limit 50     # 命令产生多条输出或异步结果时用这个补读
 ```
 
 前提：包必须已在世界设置里启用。开发包首次使用通常需要在世界的「行为包 / 资源包」页面勾选一次（对应 `minecraftWorlds/<世界ID>/world_behavior_packs.json`、`world_resource_packs.json` 里的 UUID 条目），否则同步了也不会被加载。
 
-**每次改动都在代码里打版本标记**（例如在 `worldLoad` 时 `console.info("xxx v1.2.3")`），`bd reload` 后用 `bd log` 看到新版本号才算加载成功。日志里版本没变，就不要相信改动生效了。
+**每次改动都在代码里打版本标记**（例如在 `worldLoad` 时 `console.info("xxx v1.2.3")`），`mcdev reload` 后用 `mcdev log` 看到新版本号才算加载成功。日志里版本没变，就不要相信改动生效了。
 
 ### `/reload` 与 `/reload all` 的区别
 
@@ -408,8 +408,8 @@ reload:
 
 | 命令 | 作用 | 是否重进世界 |
 | --- | --- | --- |
-| `/reload`（`bd reload`） | 重载所有行为包中的函数与脚本文件 | **不重进**，玩家留在原地，世界状态保留 |
-| `/reload all`（`bd reload --all`） | 重新加载世界和所有资源及行为包 | **会重进地图**：玩家被重新载入世界，期间几秒内命令可能返回未确认，等 `bd health` 恢复 `playerReady: true` 再继续 |
+| `/reload`（`mcdev reload`） | 重载所有行为包中的函数与脚本文件 | **不重进**，玩家留在原地，世界状态保留 |
+| `/reload all`（`mcdev reload --all`） | 重新加载世界和所有资源及行为包 | **会重进地图**：玩家被重新载入世界，期间几秒内命令可能返回未确认，等 `mcdev health` 恢复 `playerReady: true` 再继续 |
 
 ### `/reload` 能生效和不能生效的改动
 
@@ -434,11 +434,11 @@ reload:
 
 | 现象 | 先查 |
 | --- | --- |
-| `bd health` 连不上 | 游戏是否运行、是否加载了 Bedrock DevTool 原生模组；`bd paths` 看模组日志是否存在；模组日志末尾是否有 `HTTP 服务已监听` |
+| `mcdev health` 连不上 | 游戏是否运行、是否加载了 Bedrock DevTool 原生模组；`mcdev paths` 看模组日志是否存在；模组日志末尾是否有 `HTTP 服务已监听` |
 | `playerReady: false` | 还没进入世界，先进入一个存档 |
-| `bd reload` 返回未捕获反馈 | reload 可能不产生聊天反馈；用 `bd log` 看是否有新的 `worldLoad` 日志，或 `bd command reload --json` 看原始结果 |
+| `mcdev reload` 返回未捕获反馈 | reload 可能不产生聊天反馈；用 `mcdev log` 看是否有新的 `worldLoad` 日志，或 `mcdev command reload --json` 看原始结果 |
 | 日志里没有新版本号 | 包没同步对目录 / 世界没启用该开发包 / 改动属于新增或删除文件 / reload 没成功 |
-| 找不到实时日志 | 配置项 `realtimeGameLog` 是否为 `true`；游戏是否已启动并加载模组；`bd paths` 看 `logs/` 目录 |
+| 找不到实时日志 | 配置项 `realtimeGameLog` 是否为 `true`；游戏是否已启动并加载模组；`mcdev paths` 看 `logs/` 目录 |
 | 日志里有 `=== 队列溢出` | 日志刷屏丢条，缩短等待时间或加大 `--grep` 筛选 |
 | 改 C++ 后 reload 无效 | `.so` 不支持热重载，重建 `.levipack`、替换启动器模组目录并重启游戏 |
 

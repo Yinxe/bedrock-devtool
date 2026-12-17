@@ -1,17 +1,16 @@
 {
-  "name": "bedrock-devtool-cli",
+  "name": "mcdev",
   "version": "0.1.0",
   "description": "Command-line client for the Bedrock DevTool HTTP bridge (zero dependencies)",
   "type": "module",
   "bin": {
-    "bd": "bin/bd.js",
-    "bedrock-devtool": "bin/bd.js"
+    "mcdev": "bin/mcdev.js"
   },
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "start": "node bin/bd.js",
+    "start": "node bin/mcdev.js",
     "test": "node --test test/*.test.js"
   },
   "license": "MIT"

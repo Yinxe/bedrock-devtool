@@ -289,7 +289,7 @@ export async function run(argv, io = {}) {
   if (command === 'paths') {
     const info = inspectPaths()
     if (args.length > 0) {
-      // bd paths <key>：只输出单个路径，便于脚本取值，如 export BP=$(bd paths developmentBehaviorPacks)
+      // mcdev paths <key>：只输出单个路径，便于脚本取值，如 export BP=$(mcdev paths developmentBehaviorPacks)
       const key = args[0]
       if (!(key in info)) {
         writeErr(`错误：未知路径键 ${key}。可用键：${Object.keys(info).join(', ')}\n`)
@@ -313,7 +313,7 @@ export async function run(argv, io = {}) {
       const target = args[0] ? args[0] : null
       const file = target || latestRealtimeLog(paths.logsDir)?.path
       if (!file || !existsSync(file)) {
-        writeErr('错误：找不到实时游戏日志。确认游戏已加载本模组，或用 bd paths 查看日志目录。\n')
+        writeErr('错误：找不到实时游戏日志。确认游戏已加载本模组，或用 mcdev paths 查看日志目录。\n')
         return EXIT_USAGE
       }
       const lines =
@@ -432,7 +432,7 @@ export async function run(argv, io = {}) {
 
     if (command === 'scriptevent') {
       if (args.length === 0) {
-        throw new UsageError('缺少 scriptevent 事件 id，例如：bd scriptevent fp:test')
+        throw new UsageError('缺少 scriptevent 事件 id，例如：mcdev scriptevent fp:test')
       }
       const id = cleanCommand(args[0])
       if (!id || /\s/.test(id)) {

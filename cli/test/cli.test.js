@@ -441,7 +441,7 @@ test('paths and log: realtime log discovery, filtering and tail', async () => {
   const pathMod = await import('node:path')
   const { latestRealtimeLog, filterLines, readLogTail } = await import('../src/paths.js')
 
-  const dir = mkdtempSync(pathMod.join(tmpdir(), 'bd-log-'))
+  const dir = mkdtempSync(pathMod.join(tmpdir(), 'mcdev-log-'))
   try {
     const oldFile = pathMod.join(dir, 'RealtimeGameLog-old.txt')
     const newFile = pathMod.join(dir, 'RealtimeGameLog-new.txt')

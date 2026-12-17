@@ -81,7 +81,7 @@ export function formatReloadResult(result) {
     const lines = [`✓ ${command} 已执行`]
     if (result.feedback) lines.push(`  反馈：${result.feedback}`)
     if (command === 'reload all') {
-      lines.push('  注意：/reload all 会重进地图，等待数秒后可用 bd health 确认玩家已重新进入世界')
+      lines.push('  注意：/reload all 会重进地图，等待数秒后可用 mcdev health 确认玩家已重新进入世界')
     }
     return lines.join('\n') + '\n'
   }
@@ -108,7 +108,7 @@ export function formatScripteventResult(result) {
   if (result.verdict === 'unconfirmed') {
     return (
       `✓ 已触发 ${command}\n` +
-      '  （scriptevent 通常不产生聊天反馈；测试输出请看 bd log，或加 --wait 等待消息）\n'
+      '  （scriptevent 通常不产生聊天反馈；测试输出请看 mcdev log，或加 --wait 等待消息）\n'
     )
   }
   return `✗ ${command}\n  反馈：${result.feedback || '（无）'}\n`
